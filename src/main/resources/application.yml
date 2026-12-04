@@ -1,15 +1,9 @@
 spring:
   application.name: routine-service
   datasource:
-    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:55432/fitness}
-    username: ${SPRING_DATASOURCE_USERNAME:routine_service}
-    password: ${SPRING_DATASOURCE_PASSWORD:routine_service_pw}
-  flyway:
-    locations: classpath:db/migration
-    clean-disabled: true
-    create-schemas: true
-    default-schema: routine
-    schemas: routine
+    url: ${SPRING_DATASOURCE_URL}
+    username: ${SPRING_DATASOURCE_USERNAME}
+    password: ${SPRING_DATASOURCE_PASSWORD}
   jackson.deserialization.fail-on-unknown-properties: true
 server:
   port: ${PORT:8080}
