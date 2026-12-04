@@ -50,9 +50,6 @@ jvmTestKitService {
     cucumberGlue = ['test.steps']
 }
 
-def xqDbProps = new Properties()
-file('src/main/resources/xq-db.properties').withInputStream { xqDbProps.load(it) }
-def xqDbImage = xqDbProps.getProperty('xq.db.postgres.image')
 def e2eDbContainer = 'xq-svc-routine-e2e-db'
 def e2ePostgresPort = '55433'
 
@@ -60,6 +57,15 @@ tasks.register('startPostgres') {
     group = 'verification'
     description = 'Starts the disposable xq-db PostgreSQL database for E2E tests.'
     doLast {
+        // Load at task execution so Dockerfile's early `./gradlew dependencies`
+        // layer (before COPY src) does not require xq-db.properties on disk.
+        def xqDbProps = new Properties()
+        def propsFile = file('src/main/resources/xq-db.properties')
+        if (!propsFile.exists()) {
+            throw new GradleException("missing ${propsFile}")
+        }
+        propsFile.withInputStream { xqDbProps.load(it) }
+        def xqDbImage = xqDbProps.getProperty('xq.db.postgres.image')
         if (xqDbImage == null || xqDbImage.isBlank()) {
             throw new GradleException('xq.db.postgres.image missing from xq-db.properties')
         }
