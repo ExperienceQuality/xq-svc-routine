@@ -3,6 +3,8 @@ FROM eclipse-temurin:21-jdk AS build
 WORKDIR /workspace
 COPY gradlew gradle.properties settings.gradle build.gradle ./
 COPY gradle gradle
+# Needed if build.gradle reads the pin at configuration time; keep before deps layer.
+COPY src/main/resources/xq-db.properties src/main/resources/xq-db.properties
 RUN chmod +x gradlew
 RUN --mount=type=secret,id=github_actor \
     --mount=type=secret,id=github_token \
