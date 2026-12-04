@@ -20,13 +20,14 @@ repositories {
 
 dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-actuator'
-    implementation 'org.springframework.boot:spring-boot-starter-flyway'
     implementation 'org.springframework.boot:spring-boot-starter-jdbc'
     implementation 'org.springframework.boot:spring-boot-starter-validation'
     implementation 'org.springframework.boot:spring-boot-starter-web'
-    implementation 'org.flywaydb:flyway-database-postgresql'
     runtimeOnly 'org.postgresql:postgresql'
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
+    testImplementation 'org.springframework.boot:spring-boot-testcontainers'
+    testImplementation 'org.testcontainers:testcontainers-junit-jupiter'
+    testImplementation 'org.testcontainers:testcontainers-postgresql'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
     e2eImplementation 'org.junit.platform:junit-platform-suite'
     e2eImplementation 'io.cucumber:cucumber-junit-platform-engine:8.0.2'
@@ -39,41 +40,73 @@ jvmTestKitService {
     startupTimeout = java.time.Duration.ofSeconds(120)
     environment = [
         PORT: '18090',
-        SPRING_DATASOURCE_URL: 'jdbc:postgresql://127.0.0.1:55433/fitness',
-        SPRING_DATASOURCE_USERNAME: 'routine_service',
-        SPRING_DATASOURCE_PASSWORD: 'routine_service_pw',
+        SPRING_DATASOURCE_URL: 'jdbc:postgresql://127.0.0.1:55433/xq',
+        SPRING_DATASOURCE_USERNAME: 'routine_app',
+        SPRING_DATASOURCE_PASSWORD: 'routine_app_test',
+        SPRING_DATASOURCE_HIKARI_SCHEMA: 'routine',
         EXERCISE_SERVICE_BASE_URL: 'http://127.0.0.1:18091'
     ]
     cucumberPackage = 'test.steps'
     cucumberGlue = ['test.steps']
 }
 
-def e2eCompose = file('compose.yaml')
-def e2eComposeProject = 'xq-svc-routine-e2e'
+def xqDbProps = new Properties()
+file('src/main/resources/xq-db.properties').withInputStream { xqDbProps.load(it) }
+def xqDbImage = xqDbProps.getProperty('xq.db.postgres.image')
+def e2eDbContainer = 'xq-svc-routine-e2e-db'
 def e2ePostgresPort = '55433'
 
 tasks.register('startPostgres') {
     group = 'verification'
-    description = 'Starts the disposable PostgreSQL database for E2E tests.'
+    description = 'Starts the disposable xq-db PostgreSQL database for E2E tests.'
     doLast {
-        exec {
-            environment 'POSTGRES_PORT', e2ePostgresPort
-            commandLine 'docker', 'compose', '-p', e2eComposeProject, '-f', e2eCompose.absolutePath, 'down', '-v', '--remove-orphans'
+        if (xqDbImage == null || xqDbImage.isBlank()) {
+            throw new GradleException('xq.db.postgres.image missing from xq-db.properties')
         }
         exec {
-            environment 'POSTGRES_PORT', e2ePostgresPort
-            commandLine 'docker', 'compose', '-p', e2eComposeProject, '-f', e2eCompose.absolutePath, 'up', '-d', '--wait'
+            commandLine 'docker', 'rm', '-f', e2eDbContainer
+            ignoreExitValue true
+        }
+        exec {
+            commandLine 'docker', 'run', '-d',
+                    '--name', e2eDbContainer,
+                    '-e', 'POSTGRES_PASSWORD=ci-xq-db-superuser',
+                    '-p', "${e2ePostgresPort}:5432",
+                    xqDbImage
+        }
+        def ready = false
+        for (int attempt = 1; attempt <= 60; attempt++) {
+            def result = exec {
+                commandLine 'docker', 'exec', e2eDbContainer, 'pg_isready', '-U', 'routine_app', '-d', 'xq'
+                ignoreExitValue true
+            }
+            if (result.exitValue == 0) {
+                ready = true
+                break
+            }
+            Thread.sleep(2000)
+        }
+        if (!ready) {
+            exec {
+                commandLine 'docker', 'logs', e2eDbContainer
+                ignoreExitValue true
+            }
+            throw new GradleException('Timed out waiting for xq-db Postgres.')
         }
     }
 }
 
 tasks.register('stopPostgres') {
     group = 'verification'
-    description = 'Stops and removes the disposable PostgreSQL database.'
+    description = 'Stops and removes the disposable xq-db PostgreSQL database.'
     doLast {
         exec {
-            environment 'POSTGRES_PORT', e2ePostgresPort
-            commandLine 'docker', 'compose', '-p', e2eComposeProject, '-f', e2eCompose.absolutePath, 'down', '-v', '--remove-orphans'
+            commandLine 'docker', 'stop', e2eDbContainer
+            ignoreExitValue true
+        }
+        exec {
+            commandLine 'docker', 'rm', e2eDbContainer
+            ignoreExitValue true
         }
     }
 }

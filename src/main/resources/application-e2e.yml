@@ -1,8 +1,5 @@
+# E2E profile: datasource URL/credentials come from CI or runtime overrides.
 spring:
   datasource:
-    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:55432/fitness}
-    username: ${SPRING_DATASOURCE_USERNAME:routine_service}
-    password: ${SPRING_DATASOURCE_PASSWORD:routine_service_pw}
-  docker:
-    compose:
-      enabled: false
+    hikari:
+      schema: routine
